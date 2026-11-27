@@ -16,7 +16,7 @@ pkgbase = cros-session
 	depends = cros-dbus-provider-power
 	depends = cros-dbus-provider-session
 	depends = cros-dbus-provider-disks
-	source = cros-session::git+https://github.com/neo-lacros/cros-session.git#tag=v${pkgver}
+	source = cros-session::git+https://github.com/neo-lacros/cros-session.git#tag=v0.1.0
 	source = LICENSE
 	sha256sums = SKIP
 	sha256sums = ede2dc57b288bd1d61f23102f2115dea4b836eee44f2f9fb2172fcc3530210a4

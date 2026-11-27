@@ -21,7 +21,7 @@ depends=(
     'cros-dbus-provider-disks'
 )
 source=(
-    'cros-session::git+https://github.com/neo-lacros/cros-session.git#tag=v${pkgver}'
+    "cros-session::git+https://github.com/neo-lacros/cros-session.git#tag=v${pkgver}"
     'LICENSE'
 )
 sha256sums=('SKIP'
