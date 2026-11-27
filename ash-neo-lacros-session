@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]] && command -v dbus-run-session >/dev/null 2>&1; then
+  exec dbus-run-session -- "$0" "$@"
+fi
+
+export XDG_CURRENT_DESKTOP=Ash
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=ash
+export EXO_WAYLAND_DISPLAY="${EXO_WAYLAND_DISPLAY:-exo-wayland-0}"
+
+ASH_USE_SYSTEMD_USER="${ASH_USE_SYSTEMD_USER:-auto}"
+ASH_SHELL_BIN="${ASH_SHELL_BIN:-/usr/bin/ash-shell}"
+ASH_SESSION_DRY_RUN="${ASH_SESSION_DRY_RUN:-0}"
+ASH_OZONE_PLATFORM="${ASH_OZONE_PLATFORM:-drm}"
+ASH_USER_DATA_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/ash-de"
+
+CREATED_RUNTIME_DIR=""
+ASH_SHELL_PID=""
+HELPER_PIDS=()
+COMPANION_PIDS_FILE=""
+
+cleanup() {
+  local status=$?
+
+  if [[ -n "${COMPANION_PIDS_FILE}" && -f "${COMPANION_PIDS_FILE}" ]]; then
+    while IFS= read -r pid; do
+      if [[ "${pid}" =~ ^[0-9]+$ ]] && kill -0 "${pid}" 2>/dev/null; then
+        kill "${pid}" 2>/dev/null || true
+      fi
+    done <"${COMPANION_PIDS_FILE}"
+  fi
+
+  if [[ ${#HELPER_PIDS[@]} -gt 0 ]]; then
+    local pid
+    for pid in "${HELPER_PIDS[@]}"; do
+      if [[ "${pid}" =~ ^[0-9]+$ ]] && kill -0 "${pid}" 2>/dev/null; then
+        kill "${pid}" 2>/dev/null || true
+      fi
+    done
+  fi
+
+  if [[ -n "${ASH_SHELL_PID}" ]] && kill -0 "${ASH_SHELL_PID}" 2>/dev/null; then
+    kill "${ASH_SHELL_PID}" 2>/dev/null || true
+    wait "${ASH_SHELL_PID}" 2>/dev/null || true
+  fi
+
+  if [[ -n "${COMPANION_PIDS_FILE}" && -f "${COMPANION_PIDS_FILE}" ]]; then
+    while IFS= read -r pid; do
+      if [[ "${pid}" =~ ^[0-9]+$ ]]; then
+        wait "${pid}" 2>/dev/null || true
+      fi
+    done <"${COMPANION_PIDS_FILE}"
+    rm -f "${COMPANION_PIDS_FILE}"
+  fi
+
+  if [[ ${#HELPER_PIDS[@]} -gt 0 ]]; then
+    local pid
+    for pid in "${HELPER_PIDS[@]}"; do
+      if [[ "${pid}" =~ ^[0-9]+$ ]]; then
+        wait "${pid}" 2>/dev/null || true
+      fi
+    done
+  fi
+
+  if [[ -n "${CREATED_RUNTIME_DIR}" && -d "${CREATED_RUNTIME_DIR}" ]]; then
+    rm -rf "${CREATED_RUNTIME_DIR}"
+  fi
+
+  exit "${status}"
+}
+
+if [[ -z "${XDG_RUNTIME_DIR:-}" || ! -d "${XDG_RUNTIME_DIR}" || ! -w "${XDG_RUNTIME_DIR}" ]]; then
+  CREATED_RUNTIME_DIR="$(mktemp -d "/tmp/ash-runtime-$(id -u).XXXXXX")"
+  chmod 700 "${CREATED_RUNTIME_DIR}"
+  export XDG_RUNTIME_DIR="${CREATED_RUNTIME_DIR}"
+fi
+
+trap cleanup EXIT INT TERM
+
+ASH_SESSION_MODE="dbus-run-session"
+if [[ "${ASH_USE_SYSTEMD_USER}" == "1" ]]; then
+  ASH_SESSION_MODE="systemd-user"
+elif [[ "${ASH_USE_SYSTEMD_USER}" == "auto" ]]; then
+  if command -v systemctl >/dev/null 2>&1 \
+    && systemctl --user show-environment >/dev/null 2>&1 \
+    && [[ "${DBUS_SESSION_BUS_ADDRESS:-}" == "unix:path=${XDG_RUNTIME_DIR}/bus" ]]; then
+    ASH_SESSION_MODE="systemd-user"
+  fi
+elif [[ "${ASH_USE_SYSTEMD_USER}" != "0" ]]; then
+  echo "Invalid ASH_USE_SYSTEMD_USER: ${ASH_USE_SYSTEMD_USER} (expected 0, 1, or auto)" >&2
+  exit 1
+fi
+
+ASH_SHELL_CMD=(
+  "${ASH_SHELL_BIN}"
+  --ash-shell-only
+  --ozone-platform="${ASH_OZONE_PLATFORM}"
+)
+if [[ "${ASH_OZONE_PLATFORM}" == "drm" ]]; then
+  ASH_SHELL_CMD+=(
+    --use-gl=angle
+    --use-angle=gles-egl
+  )
+fi
+ASH_SHELL_CMD+=(
+  --enable-wayland-server
+  --wayland-server-socket="${EXO_WAYLAND_DISPLAY}"
+  --enable-features=LibinputHandleTouchpad
+  --disable-features=Floss
+  --enable-arch-dbus-bridges
+  --user-data-dir="${ASH_USER_DATA_DIR}"
+  "$@"
+)
+
+print_dry_run() {
+  local launch_cmd
+  printf -v launch_cmd '%q ' "${ASH_SHELL_CMD[@]}"
+  launch_cmd="${launch_cmd% }"
+  printf 'mode=%s\n' "${ASH_SESSION_MODE}"
+  printf 'dbus_session_bus_address=%s\n' "${DBUS_SESSION_BUS_ADDRESS:-}"
+  printf 'exo_wayland_display=%s\n' "${EXO_WAYLAND_DISPLAY}"
+  printf 'launch_command=%s\n' "${launch_cmd}"
+}
+
+if [[ "${ASH_SESSION_MODE}" == "systemd-user" ]]; then
+  if [[ "${ASH_SESSION_DRY_RUN}" == "1" ]]; then
+    print_dry_run
+    exit 0
+  fi
+
+  if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+    dbus-update-activation-environment --systemd \
+      XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP \
+      EXO_WAYLAND_DISPLAY WAYLAND_DISPLAY DISPLAY
+  fi
+
+  systemctl --user start ash-session.target
+  exec "${ASH_SHELL_CMD[@]}"
+fi
+
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+  dbus-update-activation-environment \
+    XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP \
+    EXO_WAYLAND_DISPLAY WAYLAND_DISPLAY DISPLAY
+fi
+
+if [[ "${ASH_SESSION_DRY_RUN}" == "1" ]]; then
+  print_dry_run
+  exit 0
+fi
+
+COMPANION_PIDS_FILE="${XDG_RUNTIME_DIR}/.ash-session-companions.$$"
+
+spawn_companions() {
+  local socket_path="${XDG_RUNTIME_DIR}/${EXO_WAYLAND_DISPLAY}"
+  local elapsed=0
+
+  while [[ ! -S "${socket_path}" ]]; do
+    if ! kill -0 "${ASH_SHELL_PID}" 2>/dev/null; then
+      return 0
+    fi
+    if (( elapsed >= 30 )); then
+      return 0
+    fi
+    sleep 1
+    elapsed=$((elapsed + 1))
+  done
+
+  if ! kill -0 "${ASH_SHELL_PID}" 2>/dev/null; then
+    return 0
+  fi
+
+  if command -v sommelier >/dev/null 2>&1; then
+    sommelier \
+      --parent \
+      --noop-driver \
+      --display="${EXO_WAYLAND_DISPLAY}" \
+      --socket=wayland-0 \
+      --stable-scaling \
+      --enable-linux-dmabuf \
+      >/dev/null 2>&1 &
+    echo "$!" >>"${COMPANION_PIDS_FILE}"
+
+    sommelier \
+      -X \
+      --x-display=0 \
+      --noop-driver \
+      --display="${EXO_WAYLAND_DISPLAY}" \
+      --no-exit-with-child \
+      --x-auth="${HOME}/.Xauthority" \
+      --stable-scaling \
+      --enable-xshape \
+      --enable-linux-dmabuf \
+      >/dev/null 2>&1 &
+    echo "$!" >>"${COMPANION_PIDS_FILE}"
+
+    export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+    export DISPLAY="${DISPLAY:-:0}"
+    if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+      dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY
+    fi
+  fi
+
+  if command -v xembedsniproxy >/dev/null 2>&1; then
+    DISPLAY="${DISPLAY:-:0}" xembedsniproxy >/dev/null 2>&1 &
+    echo "$!" >>"${COMPANION_PIDS_FILE}"
+  fi
+
+  if command -v cros-imed >/dev/null 2>&1; then
+    cros-imed >/dev/null 2>&1 &
+    echo "$!" >>"${COMPANION_PIDS_FILE}"
+  fi
+}
+
+"${ASH_SHELL_CMD[@]}" &
+ASH_SHELL_PID=$!
+
+spawn_companions &
+HELPER_PIDS+=("$!")
+
+wait "${ASH_SHELL_PID}"
+ASH_SHELL_STATUS=$?
+ASH_SHELL_PID=""
+exit "${ASH_SHELL_STATUS}"

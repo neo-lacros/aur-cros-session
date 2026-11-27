@@ -1,0 +1,7 @@
+[Unit]
+Description=Ash Session Target
+Wants=sommelier@0.service sommelier-x@0.service xembedsniproxy.service xdg-desktop-portal.service xdg-desktop-autostart.target
+After=sommelier@0.service sommelier-x@0.service
+
+[Install]
+WantedBy=default.target

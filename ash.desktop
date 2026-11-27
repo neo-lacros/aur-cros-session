@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=ChromiumOS Ash Desktop
+Exec=/usr/bin/ash-session
+Type=Application
+DesktopNames=Ash

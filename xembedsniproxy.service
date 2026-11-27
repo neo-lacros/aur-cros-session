@@ -1,0 +1,12 @@
+[Unit]
+Description=XEmbed SNI Proxy
+After=sommelier-x@0.service
+Wants=sommelier-x@0.service
+
+[Service]
+Environment=DISPLAY=:0
+ExecStart=/usr/bin/xembedsniproxy
+Restart=on-failure
+
+[Install]
+WantedBy=ash-session.target

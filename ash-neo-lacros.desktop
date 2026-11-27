@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=ChromiumOS Ash (Neo-Lacros)
+Exec=/usr/bin/ash-neo-lacros-session
+Type=Application
+DesktopNames=Ash
