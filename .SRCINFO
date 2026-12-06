@@ -5,6 +5,7 @@ pkgbase = cros-session
 	url = https://github.com/neo-lacros/cros-session
 	arch = x86_64
 	license = BSD-3-Clause
+	makedepends = git
 	depends = chromium-ash-shell
 	depends = dbus
 	depends = cros-sommelier

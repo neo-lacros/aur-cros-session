@@ -7,6 +7,7 @@ pkgdesc='ChromiumOS Ash session integration for Arch Linux'
 arch=('x86_64')
 url='https://github.com/neo-lacros/cros-session'
 license=('BSD-3-Clause')
+makedepends=('git')
 depends=(
     'chromium-ash-shell'
     'dbus'
