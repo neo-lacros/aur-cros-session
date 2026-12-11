@@ -8,6 +8,11 @@ fi
 export XDG_CURRENT_DESKTOP=Ash
 export XDG_SESSION_TYPE=wayland
 export XDG_SESSION_DESKTOP=ash
+# base::GetHomeDir() returns "/" when SysInfo::IsRunningOnChromeOS() is true
+# (forced on in standalone Ash), and crashpad then resolves its database under
+# "/.config", which is not writable -> crashpad fails and chrome segfaults.
+# An explicit XDG_CONFIG_HOME keeps all path lookups under the real home.
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME:-/tmp}/.config}"
 export EXO_WAYLAND_DISPLAY="${EXO_WAYLAND_DISPLAY:-exo-wayland-0}"
 
 ASH_USE_SYSTEMD_USER="${ASH_USE_SYSTEMD_USER:-auto}"
