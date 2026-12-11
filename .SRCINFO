@@ -1,7 +1,7 @@
 pkgbase = cros-session
 	pkgdesc = ChromiumOS Ash session integration for Arch Linux
-	pkgver = 0.1.0
-	pkgrel = 2
+	pkgver = 0.1.1
+	pkgrel = 1
 	url = https://github.com/neo-lacros/cros-session
 	arch = x86_64
 	license = BSD-3-Clause
@@ -17,7 +17,7 @@ pkgbase = cros-session
 	depends = cros-dbus-provider-power
 	depends = cros-dbus-provider-session
 	depends = cros-dbus-provider-disks
-	source = cros-session::git+https://github.com/neo-lacros/cros-session.git#tag=v0.1.0
+	source = cros-session::git+https://github.com/neo-lacros/cros-session.git#tag=v0.1.1
 	source = LICENSE
 	sha256sums = SKIP
 	sha256sums = ede2dc57b288bd1d61f23102f2115dea4b836eee44f2f9fb2172fcc3530210a4
